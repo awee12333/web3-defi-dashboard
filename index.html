@@ -1,0 +1,646 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NexSwap - DeFi Dashboard</title>
+    <script src="https://cdn.ethers.io/lib/ethers-5.7.2.umd.min.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        
+        :root {
+            --bg-primary: #0a0b0d;
+            --bg-secondary: #12131a;
+            --bg-card: #1a1b23;
+            --accent: #6c5ce7;
+            --accent-light: #a29bfe;
+            --text-primary: #ffffff;
+            --text-secondary: #8b8ca7;
+            --success: #00b894;
+            --gradient: linear-gradient(135deg, #6c5ce7, #a29bfe);
+        }
+
+        body {
+            font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+            background: var(--bg-primary);
+            color: var(--text-primary);
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+
+        /* Animated Background */
+        .bg-animation {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 0;
+            overflow: hidden;
+        }
+
+        .bg-animation .orb {
+            position: absolute;
+            border-radius: 50%;
+            filter: blur(80px);
+            opacity: 0.3;
+            animation: float 8s ease-in-out infinite;
+        }
+
+        .orb-1 { width: 400px; height: 400px; background: #6c5ce7; top: -100px; left: -100px; }
+        .orb-2 { width: 300px; height: 300px; background: #00b894; bottom: -50px; right: -50px; animation-delay: -4s; }
+        .orb-3 { width: 250px; height: 250px; background: #e17055; top: 50%; left: 50%; animation-delay: -2s; }
+
+        @keyframes float {
+            0%, 100% { transform: translate(0, 0) scale(1); }
+            33% { transform: translate(30px, -30px) scale(1.1); }
+            66% { transform: translate(-20px, 20px) scale(0.9); }
+        }
+
+        /* Header */
+        header {
+            position: relative;
+            z-index: 10;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 20px 40px;
+            backdrop-filter: blur(10px);
+            background: rgba(10, 11, 13, 0.8);
+            border-bottom: 1px solid rgba(255,255,255,0.05);
+        }
+
+        .logo {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            font-size: 24px;
+            font-weight: 700;
+        }
+
+        .logo-icon {
+            width: 40px;
+            height: 40px;
+            background: var(--gradient);
+            border-radius: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 20px;
+        }
+
+        nav {
+            display: flex;
+            gap: 32px;
+        }
+
+        nav a {
+            color: var(--text-secondary);
+            text-decoration: none;
+            font-weight: 500;
+            transition: color 0.3s;
+            cursor: pointer;
+        }
+
+        nav a:hover, nav a.active { color: var(--text-primary); }
+
+        .wallet-btn {
+            background: var(--gradient);
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            border-radius: 12px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s;
+            font-size: 14px;
+        }
+
+        .wallet-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 25px rgba(108, 92, 231, 0.4);
+        }
+
+        .wallet-btn.connected {
+            background: rgba(0, 184, 148, 0.2);
+            border: 1px solid var(--success);
+        }
+
+        /* Main Content */
+        main {
+            position: relative;
+            z-index: 10;
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 60px 40px;
+        }
+
+        /* Hero Section */
+        .hero {
+            text-align: center;
+            margin-bottom: 80px;
+        }
+
+        .hero h1 {
+            font-size: 56px;
+            font-weight: 800;
+            margin-bottom: 20px;
+            background: linear-gradient(135deg, #fff 0%, #a29bfe 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            line-height: 1.2;
+        }
+
+        .hero p {
+            font-size: 18px;
+            color: var(--text-secondary);
+            max-width: 600px;
+            margin: 0 auto 40px;
+        }
+
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 24px;
+            margin-bottom: 60px;
+        }
+
+        .stat-card {
+            background: var(--bg-card);
+            border-radius: 16px;
+            padding: 24px;
+            border: 1px solid rgba(255,255,255,0.05);
+            transition: all 0.3s;
+        }
+
+        .stat-card:hover {
+            transform: translateY(-4px);
+            border-color: var(--accent);
+        }
+
+        .stat-label { color: var(--text-secondary); font-size: 14px; margin-bottom: 8px; }
+        .stat-value { font-size: 28px; font-weight: 700; }
+        .stat-change { color: var(--success); font-size: 14px; margin-top: 4px; }
+
+        /* Swap Card */
+        .swap-section {
+            display: flex;
+            justify-content: center;
+            margin-bottom: 80px;
+        }
+
+        .swap-card {
+            background: var(--bg-card);
+            border-radius: 24px;
+            padding: 32px;
+            width: 100%;
+            max-width: 480px;
+            border: 1px solid rgba(255,255,255,0.05);
+            box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+        }
+
+        .swap-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 24px;
+        }
+
+        .swap-header h3 { font-size: 18px; }
+
+        .settings-btn {
+            background: none;
+            border: none;
+            color: var(--text-secondary);
+            cursor: pointer;
+            font-size: 20px;
+            padding: 8px;
+            border-radius: 8px;
+            transition: all 0.3s;
+        }
+
+        .settings-btn:hover { background: rgba(255,255,255,0.1); }
+
+        .token-input {
+            background: var(--bg-secondary);
+            border-radius: 16px;
+            padding: 20px;
+            margin-bottom: 8px;
+        }
+
+        .token-input-header {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 12px;
+        }
+
+        .token-input-header span { color: var(--text-secondary); font-size: 14px; }
+
+        .token-input-body {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .token-input-body input {
+            background: none;
+            border: none;
+            color: var(--text-primary);
+            font-size: 28px;
+            font-weight: 600;
+            width: 100%;
+            outline: none;
+        }
+
+        .token-input-body input::placeholder { color: var(--text-secondary); }
+
+        .token-select {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            background: rgba(255,255,255,0.1);
+            padding: 8px 16px;
+            border-radius: 12px;
+            cursor: pointer;
+            white-space: nowrap;
+            transition: all 0.3s;
+        }
+
+        .token-select:hover { background: rgba(255,255,255,0.15); }
+
+        .token-icon {
+            width: 24px;
+            height: 24px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 14px;
+        }
+
+        .swap-arrow {
+            display: flex;
+            justify-content: center;
+            margin: -4px 0;
+            position: relative;
+            z-index: 2;
+        }
+
+        .swap-arrow button {
+            background: var(--bg-card);
+            border: 3px solid var(--bg-primary);
+            color: var(--text-primary);
+            width: 40px;
+            height: 40px;
+            border-radius: 12px;
+            cursor: pointer;
+            font-size: 18px;
+            transition: all 0.3s;
+        }
+
+        .swap-arrow button:hover {
+            background: var(--accent);
+            transform: rotate(180deg);
+        }
+
+        .swap-btn {
+            width: 100%;
+            padding: 18px;
+            border-radius: 16px;
+            border: none;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            margin-top: 16px;
+            transition: all 0.3s;
+        }
+
+        .swap-btn.connect {
+            background: var(--gradient);
+            color: white;
+        }
+
+        .swap-btn.swap-ready {
+            background: var(--gradient);
+            color: white;
+        }
+
+        .swap-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 25px rgba(108, 92, 231, 0.4);
+        }
+
+        .swap-info {
+            margin-top: 16px;
+            padding: 12px;
+            background: rgba(108, 92, 231, 0.1);
+            border-radius: 12px;
+            font-size: 13px;
+            color: var(--text-secondary);
+        }
+
+        .swap-info-row {
+            display: flex;
+            justify-content: space-between;
+            margin: 4px 0;
+        }
+
+        /* Features */
+        .features {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 24px;
+        }
+
+        .feature-card {
+            background: var(--bg-card);
+            border-radius: 20px;
+            padding: 32px;
+            border: 1px solid rgba(255,255,255,0.05);
+            transition: all 0.3s;
+        }
+
+        .feature-card:hover {
+            transform: translateY(-4px);
+            border-color: var(--accent);
+        }
+
+        .feature-icon {
+            width: 48px;
+            height: 48px;
+            background: var(--gradient);
+            border-radius: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 24px;
+            margin-bottom: 20px;
+        }
+
+        .feature-card h3 { margin-bottom: 12px; }
+        .feature-card p { color: var(--text-secondary); line-height: 1.6; }
+
+        /* Toast */
+        .toast {
+            position: fixed;
+            bottom: 30px;
+            right: 30px;
+            background: var(--bg-card);
+            border: 1px solid var(--accent);
+            border-radius: 12px;
+            padding: 16px 24px;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            z-index: 1000;
+            transform: translateX(120%);
+            transition: transform 0.4s cubic-bezier(0.68, -0.55, 0.265, 1.55);
+            box-shadow: 0 10px 40px rgba(0,0,0,0.3);
+        }
+
+        .toast.show { transform: translateX(0); }
+        .toast-icon { font-size: 24px; }
+        .toast-msg { font-size: 14px; }
+
+        /* Responsive */
+        @media (max-width: 768px) {
+            header { padding: 16px 20px; }
+            nav { display: none; }
+            main { padding: 40px 20px; }
+            .hero h1 { font-size: 36px; }
+            .stats-grid, .features { grid-template-columns: 1fr; }
+        }
+    </style>
+</head>
+<body>
+    <div class="bg-animation">
+        <div class="orb orb-1"></div>
+        <div class="orb orb-2"></div>
+        <div class="orb orb-3"></div>
+    </div>
+
+    <header>
+        <div class="logo">
+            <div class="logo-icon">⚡</div>
+            NexSwap
+        </div>
+        <nav>
+            <a class="active">Swap</a>
+            <a>Pools</a>
+            <a>Staking</a>
+            <a>Portfolio</a>
+        </nav>
+        <button class="wallet-btn" id="connectBtn" onclick="connectWallet()">
+            Connect Wallet
+        </button>
+    </header>
+
+    <main>
+        <section class="hero">
+            <h1>Swap Tokens Instantly<br>Across Chains</h1>
+            <p>The next generation decentralized exchange with the best rates, lowest fees, and seamless cross-chain swaps.</p>
+        </section>
+
+        <div class="stats-grid">
+            <div class="stat-card">
+                <div class="stat-label">Total Value Locked</div>
+                <div class="stat-value" id="tvl">$2.4B</div>
+                <div class="stat-change">↑ 12.5% (24h)</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-label">24h Volume</div>
+                <div class="stat-value">$856M</div>
+                <div class="stat-change">↑ 8.3%</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-label">Active Users</div>
+                <div class="stat-value">1.2M</div>
+                <div class="stat-change">↑ 24.1%</div>
+            </div>
+        </div>
+
+        <section class="swap-section">
+            <div class="swap-card">
+                <div class="swap-header">
+                    <h3>Swap</h3>
+                    <button class="settings-btn">⚙️</button>
+                </div>
+
+                <div class="token-input">
+                    <div class="token-input-header">
+                        <span>From</span>
+                        <span>Balance: <span id="fromBalance">0.00</span></span>
+                    </div>
+                    <div class="token-input-body">
+                        <input type="text" id="fromAmount" placeholder="0.0" oninput="calculateSwap()">
+                        <div class="token-select" onclick="selectToken('from')">
+                            <div class="token-icon" style="background: #627eea">Ξ</div>
+                            <span>ETH</span>
+                            <span>▾</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="swap-arrow">
+                    <button onclick="swapTokens()">↕</button>
+                </div>
+
+                <div class="token-input">
+                    <div class="token-input-header">
+                        <span>To</span>
+                        <span>Balance: <span id="toBalance">0.00</span></span>
+                    </div>
+                    <div class="token-input-body">
+                        <input type="text" id="toAmount" placeholder="0.0" readonly>
+                        <div class="token-select" onclick="selectToken('to')">
+                            <div class="token-icon" style="background: #26a17b">₮</div>
+                            <span>USDT</span>
+                            <span>▾</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="swap-info">
+                    <div class="swap-info-row">
+                        <span>Rate</span>
+                        <span id="rate">1 ETH = 3,245.67 USDT</span>
+                    </div>
+                    <div class="swap-info-row">
+                        <span>Price Impact</span>
+                        <span style="color: var(--success)">&lt;0.01%</span>
+                    </div>
+                    <div class="swap-info-row">
+                        <span>Network Fee</span>
+                        <span>~$2.45</span>
+                    </div>
+                </div>
+
+                <button class="swap-btn connect" id="swapBtn" onclick="handleSwap()">
+                    Connect Wallet to Swap
+                </button>
+            </div>
+        </section>
+
+        <section class="features">
+            <div class="feature-card">
+                <div class="feature-icon">🔒</div>
+                <h3>Non-Custodial</h3>
+                <p>Your keys, your crypto. We never hold your funds. Trade directly from your wallet with full control.</p>
+            </div>
+            <div class="feature-card">
+                <div class="feature-icon">⚡</div>
+                <h3>Best Rates</h3>
+                <p>Aggregated liquidity from 20+ DEXs ensures you always get the best swap rates available.</p>
+            </div>
+            <div class="feature-card">
+                <div class="feature-icon">🌐</div>
+                <h3>Cross-Chain</h3>
+                <p>Swap seamlessly across Ethereum, BSC, Polygon, Arbitrum, and 15+ other networks.</p>
+            </div>
+        </section>
+    </main>
+
+    <div class="toast" id="toast">
+        <span class="toast-icon">✅</span>
+        <span class="toast-msg" id="toastMsg">Wallet connected!</span>
+    </div>
+
+    <script>
+        let provider = null;
+        let signer = null;
+        let userAddress = null;
+        const ETH_PRICE = 3245.67;
+
+        async function connectWallet() {
+            if (typeof window.ethereum === 'undefined') {
+                showToast('🦊 Please install MetaMask!', 'error');
+                window.open('https://metamask.io/download/', '_blank');
+                return;
+            }
+
+            try {
+                provider = new ethers.providers.Web3Provider(window.ethereum);
+                await provider.send("eth_requestAccounts", []);
+                signer = provider.getSigner();
+                userAddress = await signer.getAddress();
+
+                const balance = await provider.getBalance(userAddress);
+                const ethBalance = ethers.utils.formatEther(balance);
+
+                document.getElementById('fromBalance').textContent = parseFloat(ethBalance).toFixed(4);
+                document.getElementById('connectBtn').textContent = userAddress.slice(0,6) + '...' + userAddress.slice(-4);
+                document.getElementById('connectBtn').classList.add('connected');
+                document.getElementById('swapBtn').textContent = 'Swap';
+                document.getElementById('swapBtn').classList.remove('connect');
+                document.getElementById('swapBtn').classList.add('swap-ready');
+
+                showToast('✅ Wallet connected successfully!');
+            } catch (err) {
+                showToast('❌ Connection failed: ' + err.message, 'error');
+            }
+        }
+
+        function calculateSwap() {
+            const amount = document.getElementById('fromAmount').value;
+            if (amount && !isNaN(amount)) {
+                const result = (parseFloat(amount) * ETH_PRICE).toFixed(2);
+                document.getElementById('toAmount').value = result;
+            } else {
+                document.getElementById('toAmount').value = '';
+            }
+        }
+
+        function swapTokens() {
+            const fromInput = document.getElementById('fromAmount');
+            const toInput = document.getElementById('toAmount');
+            const temp = fromInput.value;
+            fromInput.value = toInput.value;
+            toInput.value = temp;
+        }
+
+        function handleSwap() {
+            if (!userAddress) {
+                connectWallet();
+                return;
+            }
+            const amount = document.getElementById('fromAmount').value;
+            if (!amount || amount === '0') {
+                showToast('⚠️ Enter an amount to swap', 'warning');
+                return;
+            }
+            showToast('🔄 Swap submitted! Confirming...', 'info');
+            setTimeout(() => showToast('✅ Swap successful!'), 2000);
+        }
+
+        function showToast(msg, type = 'success') {
+            const toast = document.getElementById('toast');
+            const toastMsg = document.getElementById('toastMsg');
+            toastMsg.textContent = msg;
+            toast.classList.add('show');
+            setTimeout(() => toast.classList.remove('show'), 3000);
+        }
+
+        // Animate numbers on load
+        function animateValue(id, start, end, duration) {
+            const obj = document.getElementById(id);
+            let startTimestamp = null;
+            const step = (timestamp) => {
+                if (!startTimestamp) startTimestamp = timestamp;
+                const progress = Math.min((timestamp - startTimestamp) / duration, 1);
+                obj.textContent = '$' + (progress * (end - start) + start).toFixed(1) + 'B';
+                if (progress < 1) window.requestAnimationFrame(step);
+            };
+            window.requestAnimationFrame(step);
+        }
+
+        // Simulate live data
+        setInterval(() => {
+            const tvl = (2.4 + (Math.random() - 0.5) * 0.1).toFixed(1);
+            document.getElementById('tvl').textContent = '$' + tvl + 'B';
+        }, 5000);
+
+        // Init
+        animateValue('tvl', 0, 2.4, 1500);
+    </script>
+</body>
+</html>
